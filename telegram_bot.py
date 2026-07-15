@@ -1,8 +1,8 @@
 """
-Telegram Bot with Admin Panel (Add / Remove / Edit buttons)
------------------------------------------------------------
+Telegram Bot with Admin Panel (Add / Remove / Edit buttons) + Broadcast
+-----------------------------------------------------------------------
 User commands:
-  /start   -> Welcome message with all buttons (dynamic)
+  /start   -> Welcome message with all buttons (dynamic); also records the user
   /help    -> Commands list
 
 Admin commands (admin only):
@@ -10,11 +10,14 @@ Admin commands (admin only):
   /addbutton Text | https://link -> Add a new button
   /editbutton 2 | Text | link    -> Edit button number 2
   /removebutton 2                -> Remove button number 2
+  /broadcast Your message        -> Send a message to ALL users who used the bot
+  /stats                         -> Show how many users are stored
 
 Requirements:
   pip install python-telegram-bot==21.6
 """
 
+import asyncio
 import json
 import os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -35,10 +38,11 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 _admins_env = os.environ.get("ADMINS", "")
 ADMINS = [a.strip() for a in _admins_env.split(",") if a.strip()] or ["BBFx_Ai"]
 
-# Buttons are stored in this file. When using a Railway Volume, change the
-# location with the DATA_DIR env var (e.g. /data/buttons.json).
+# Data files. When using a Railway Volume, set DATA_DIR=/data so the files
+# survive redeploys (e.g. /data/buttons.json, /data/users.json).
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 BUTTONS_FILE = os.path.join(DATA_DIR, "buttons.json")
+USERS_FILE = os.path.join(DATA_DIR, "users.json")
 
 # Main-menu default buttons (created the first time the bot runs)
 DEFAULT_BUTTONS = [
@@ -75,6 +79,34 @@ def save_buttons(buttons):
         json.dump(buttons, f, ensure_ascii=False, indent=2)
 
 
+# ---------- Users load / save helpers ----------
+def load_users():
+    if not os.path.exists(USERS_FILE):
+        return []
+    try:
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return []
+
+
+def save_users(users):
+    os.makedirs(os.path.dirname(USERS_FILE) or ".", exist_ok=True)
+    with open(USERS_FILE, "w", encoding="utf-8") as f:
+        json.dump(users, f)
+
+
+def track_user(update: Update):
+    """Record a user's chat id so we can broadcast to them later."""
+    user = update.effective_user
+    if user is None:
+        return
+    users = load_users()
+    if user.id not in users:
+        users.append(user.id)
+        save_users(users)
+
+
 def build_keyboard():
     """Main menu: dynamic URL buttons + Best Broker (sub-menu) + Help."""
     buttons = load_buttons()
@@ -98,6 +130,7 @@ def is_admin(update: Update) -> bool:
 
 # ---------- User commands ----------
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    track_user(update)
     user = update.effective_user
     text = (
         f"👋 Welcome {user.first_name}!\n\n"
@@ -108,6 +141,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    track_user(update)
     text = (
         "🤖 *User Commands:*\n"
         "/start - Start the bot\n"
@@ -120,17 +154,20 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/addbutton Text | https://link - Add a new button\n"
             "/editbutton 2 | Text | link - Edit a button\n"
             "/removebutton 2 - Remove a button\n"
+            "/broadcast Your message - Message all users\n"
+            "/stats - Number of stored users\n"
         )
     await update.message.reply_text(text, parse_mode="Markdown")
 
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    track_user(update)
     query = update.callback_query
     await query.answer()
 
     if query.data == "brokers":
         await query.edit_message_text(
-            "🏆 *Best Brokers* — choose one to open a live account 👇",
+            "🏆 *Best Brokersb — choose one to open a live account 👇",
             parse_mode="Markdown",
             reply_markup=build_broker_keyboard(),
         )
@@ -229,6 +266,43 @@ async def remove_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"🗑️ Button removed: {removed['text']}")
 
 
+async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return await update.message.reply_text("❌ This command is for admins only.")
+    users = load_users()
+    await update.message.reply_text(f"👥 Stored users: {len(users)}")
+
+
+async def broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update):
+        return await update.message.reply_text("❌ This command is for admins only.")
+
+    message = update.message.text.partition(" ")[2].strip()
+    if not message:
+        return await update.message.reply_text(
+            "⚠️ Usage:\n`/broadcast Your message here`", parse_mode="Markdown"
+        )
+
+    users = load_users()
+    if not users:
+        return await update.message.reply_text("No users to broadcast to yet.")
+
+    await update.message.reply_text(f"📤 Sending to {len(users)} users...")
+
+    sent, failed = 0, 0
+    for uid in users:
+        try:
+            await context.bot.send_message(chat_id=uid, text=message)
+            sent += 1
+        except Exception:
+            failed += 1
+        await asyncio.sleep(0.05)  # stay within Telegram rate limits
+
+    await update.message.reply_text(
+        f"✅ Broadcast complete.\nSent: {sent}\nFailed: {failed}"
+    )
+
+
 # ---------- Run ----------
 def main():
     if not BOT_TOKEN:
@@ -249,6 +323,8 @@ def main():
     app.add_handler(CommandHandler("addbutton", add_button))
     app.add_handler(CommandHandler("editbutton", edit_button))
     app.add_handler(CommandHandler("removebutton", remove_button))
+    app.add_handler(CommandHandler("broadcast", broadcast))
+    app.add_handler(CommandHandler("stats", stats))
 
     print("Bot is running...")
     app.run_polling()

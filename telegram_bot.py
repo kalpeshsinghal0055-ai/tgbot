@@ -5,11 +5,11 @@ User commands:
   /start   -> Welcome message with all buttons (dynamic)
   /help    -> Commands list
 
-Admin commands (sirf admin use kar sakta hai):
-  /buttons                       -> Saare buttons ki list (number ke saath)
-  /addbutton Text | https://link -> Naya button add karein
-  /editbutton 2 | Text | link    -> Button number 2 ko edit karein
-  /removebutton 2                -> Button number 2 ko hataayein
+Admin commands (admin only):
+  /buttons                       -> List all buttons (with numbers)
+  /addbutton Text | https://link -> Add a new button
+  /editbutton 2 | Text | link    -> Edit button number 2
+  /removebutton 2                -> Remove button number 2
 
 Requirements:
   pip install python-telegram-bot==21.6
@@ -26,24 +26,25 @@ from telegram.ext import (
 )
 
 # ==================== CONFIG ====================
-# Token environment variable se aata hai (Railway dashboard mein set karein).
-# Local testing ke liye chahein to niche "" ke andar daal sakte hain.
+# Token comes from an environment variable (set it in the Railway dashboard).
+# For local testing you can put it inside the "" below.
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 
-# Admin usernames (bina @ ke). Comma se alag karke env var mein bhi de sakte hain,
-# warna niche default list use hogi.
+# Admin usernames (without @). You can pass them comma-separated in the env var,
+# otherwise the default list below is used.
 _admins_env = os.environ.get("ADMINS", "")
 ADMINS = [a.strip() for a in _admins_env.split(",") if a.strip()] or ["BBFx_Ai"]
 
-# Buttons is file mein save honge. Railway Volume use karne par isse
-# DATA_DIR env var se badal sakte hain (e.g. /data/buttons.json).
+# Buttons are stored in this file. When using a Railway Volume, change the
+# location with the DATA_DIR env var (e.g. /data/buttons.json).
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 BUTTONS_FILE = os.path.join(DATA_DIR, "buttons.json")
 
-# Pehli baar bot chalne par ye default buttons aa jayenge
+# These default buttons are created the first time the bot runs
 DEFAULT_BUTTONS = [
-    {"text": "📢 Group Join Karein", "url": "https://t.me/BBFxAi_Community"},
-    {"text": "👤 Admin se Contact", "url": "https://t.me/BBFx_Ai"},
+    {"text": "📢 Join Our Group", "url": "https://t.me/BBFxAi_Community"},
+    {"text": "👤 Contact Admin", "url": "https://t.me/BBFx_Ai"},
+    {"text": "✅ Myfxbook Verified", "url": "https://www.myfxbook.com/members/BBFx_Ai/bbfxai-100-usd/12092687"},
 ]
 # ================================================
 
@@ -82,9 +83,9 @@ def is_admin(update: Update) -> bool:
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     text = (
-        f"👋 Namaste {user.first_name}!\n\n"
-        "Main aapki madad ke liye yahan hoon. Neeche diye gaye "
-        "buttons mein se koi bhi option choose karein 👇"
+        f"👋 Welcome {user.first_name}!\n\n"
+        "I'm here to help you. Please choose one of the "
+        "options from the buttons below 👇"
     )
     await update.message.reply_text(text, reply_markup=build_keyboard())
 
@@ -92,16 +93,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "🤖 *User Commands:*\n"
-        "/start - Bot start karein\n"
-        "/help  - Ye message dekhein\n"
+        "/start - Start the bot\n"
+        "/help  - Show this message\n"
     )
     if is_admin(update):
         text += (
             "\n👑 *Admin Commands:*\n"
-            "/buttons - Saare buttons dekhein\n"
-            "/addbutton Text | https://link - Naya button add karein\n"
-            "/editbutton 2 | Text | link - Button edit karein\n"
-            "/removebutton 2 - Button hataayein\n"
+            "/buttons - View all buttons\n"
+            "/addbutton Text | https://link - Add a new button\n"
+            "/editbutton 2 | Text | link - Edit a button\n"
+            "/removebutton 2 - Remove a button\n"
         )
     await update.message.reply_text(text, parse_mode="Markdown")
 
@@ -111,18 +112,18 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     if query.data == "help":
         await query.message.reply_text(
-            "/start - Bot start karein\n/help - Help dekhein"
+            "/start - Start the bot\n/help - Show help"
         )
 
 
 # ---------- Admin commands ----------
 async def list_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        return await update.message.reply_text("❌ Ye command sirf admin ke liye hai.")
+        return await update.message.reply_text("❌ This command is for admins only.")
 
     buttons = load_buttons()
     if not buttons:
-        return await update.message.reply_text("Abhi koi button nahi hai.")
+        return await update.message.reply_text("There are no buttons yet.")
 
     lines = ["📋 *Current Buttons:*\n"]
     for i, b in enumerate(buttons, start=1):
@@ -132,79 +133,79 @@ async def list_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def add_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        return await update.message.reply_text("❌ Ye command sirf admin ke liye hai.")
+        return await update.message.reply_text("❌ This command is for admins only.")
 
     raw = update.message.text.partition(" ")[2].strip()
     if "|" not in raw:
         return await update.message.reply_text(
-            "⚠️ Galat format.\n\nSahi tarika:\n"
-            "`/addbutton Button ka Naam | https://link`",
+            "⚠️ Wrong format.\n\nCorrect usage:\n"
+            "`/addbutton Button Name | https://link`",
             parse_mode="Markdown",
         )
     text, _, url = raw.partition("|")
     text, url = text.strip(), url.strip()
     if not text or not url:
-        return await update.message.reply_text("⚠️ Text aur link dono zaroori hain.")
+        return await update.message.reply_text("⚠️ Both text and link are required.")
 
     buttons = load_buttons()
     buttons.append({"text": text, "url": url})
     save_buttons(buttons)
-    await update.message.reply_text(f"✅ Button add ho gaya:\n{text} → {url}")
+    await update.message.reply_text(f"✅ Button added:\n{text} → {url}")
 
 
 async def edit_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        return await update.message.reply_text("❌ Ye command sirf admin ke liye hai.")
+        return await update.message.reply_text("❌ This command is for admins only.")
 
     raw = update.message.text.partition(" ")[2].strip()
     parts = [p.strip() for p in raw.split("|")]
     if len(parts) != 3:
         return await update.message.reply_text(
-            "⚠️ Galat format.\n\nSahi tarika:\n"
-            "`/editbutton 2 | Naya Naam | https://newlink`",
+            "⚠️ Wrong format.\n\nCorrect usage:\n"
+            "`/editbutton 2 | New Name | https://newlink`",
             parse_mode="Markdown",
         )
 
     num_str, text, url = parts
     if not num_str.isdigit():
-        return await update.message.reply_text("⚠️ Button number sahi daalein (e.g. 2).")
+        return await update.message.reply_text("⚠️ Please enter a valid button number (e.g. 2).")
 
     buttons = load_buttons()
     idx = int(num_str) - 1
     if idx < 0 or idx >= len(buttons):
-        return await update.message.reply_text("⚠️ Is number ka koi button nahi hai.")
+        return await update.message.reply_text("⚠️ No button with that number.")
 
     buttons[idx] = {"text": text, "url": url}
     save_buttons(buttons)
-    await update.message.reply_text(f"✅ Button #{num_str} update ho gaya:\n{text} → {url}")
+    await update.message.reply_text(f"✅ Button #{num_str} updated:\n{text} → {url}")
 
 
 async def remove_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        return await update.message.reply_text("❌ Ye command sirf admin ke liye hai.")
+        return await update.message.reply_text("❌ This command is for admins only.")
 
     arg = update.message.text.partition(" ")[2].strip()
     if not arg.isdigit():
         return await update.message.reply_text(
-            "⚠️ Sahi tarika:\n`/removebutton 2`", parse_mode="Markdown"
+            "⚠️ Correct usage:\n`/removebutton 2`", parse_mode="Markdown"
         )
 
     buttons = load_buttons()
     idx = int(arg) - 1
     if idx < 0 or idx >= len(buttons):
-        return await update.message.reply_text("⚠️ Is number ka koi button nahi hai.")
+        return await update.message.reply_text("⚠️ No button with that number.")
 
     removed = buttons.pop(idx)
     save_buttons(buttons)
-    await update.message.reply_text(f"🗑️ Button hata diya: {removed['text']}")
+    await update.message.reply_text(f"🗑️ Button removed: {removed['text']}")
 
 
 # ---------- Run ----------
 def main():
     if not BOT_TOKEN:
         raise SystemExit(
-            "❌ BOT_TOKEN nahi mila. Railway mein Variables ke andar "
-            "BOT_TOKEN set karein (ya local testing ke liye code mein daalein)."
+            "❌ BOT_TOKEN not found. Set BOT_TOKEN in Railway's Variables "
+            "(or put it in the code for local testing)."
         )
 
     app = Application.builder().token(BOT_TOKEN).build()
@@ -220,7 +221,7 @@ def main():
     app.add_handler(CommandHandler("editbutton", edit_button))
     app.add_handler(CommandHandler("removebutton", remove_button))
 
-    print("Bot chal raha hai...")
+    print("Bot is running...")
     app.run_polling()
 
 

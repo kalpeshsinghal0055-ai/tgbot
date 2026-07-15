@@ -40,11 +40,19 @@ ADMINS = [a.strip() for a in _admins_env.split(",") if a.strip()] or ["BBFx_Ai"]
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 BUTTONS_FILE = os.path.join(DATA_DIR, "buttons.json")
 
-# These default buttons are created the first time the bot runs
+# Main-menu default buttons (created the first time the bot runs)
 DEFAULT_BUTTONS = [
     {"text": "📢 Join Our Group", "url": "https://t.me/BBFxAi_Community"},
     {"text": "👤 Contact Admin", "url": "https://t.me/BBFx_Ai"},
     {"text": "✅ Myfxbook Verified", "url": "https://www.myfxbook.com/members/BBFx_Ai/bbfxai-100-usd/12092687"},
+    {"text": "🖥️ Best VPS", "url": "https://my.govpsfx.com/?ref=NDM0ODU6OkVO"},
+]
+
+# Brokers shown inside the "Best Broker" sub-menu
+BROKERS = [
+    {"text": "💹 Markets4you", "url": "https://www.markets4you.com/hi-en/?affid=ky6kt3m&rtkcid=6a57382eb20c04833712df14"},
+    {"text": "💹 Vantage Markets", "url": "https://www.vantagemarkets.com/open-live-account/?affid=NzI2NjQ1Nw==&invitecode=bbfxai"},
+    {"text": "💹 XS.com", "url": "https://my.xs.com/links/go/5382"},
 ]
 # ================================================
 
@@ -68,9 +76,18 @@ def save_buttons(buttons):
 
 
 def build_keyboard():
+    """Main menu: dynamic URL buttons + Best Broker (sub-menu) + Help."""
     buttons = load_buttons()
     keyboard = [[InlineKeyboardButton(b["text"], url=b["url"])] for b in buttons]
+    keyboard.append([InlineKeyboardButton("🏆 Best Broker", callback_data="brokers")])
     keyboard.append([InlineKeyboardButton("ℹ️ Help", callback_data="help")])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def build_broker_keyboard():
+    """Sub-menu with each broker + a Back button."""
+    keyboard = [[InlineKeyboardButton(b["text"], url=b["url"])] for b in BROKERS]
+    keyboard.append([InlineKeyboardButton("⬅️ Back", callback_data="main")])
     return InlineKeyboardMarkup(keyboard)
 
 
@@ -110,7 +127,19 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    if query.data == "help":
+
+    if query.data == "brokers":
+        await query.edit_message_text(
+            "🏆 *Best Brokers* — choose one to open a live account 👇",
+            parse_mode="Markdown",
+            reply_markup=build_broker_keyboard(),
+        )
+    elif query.data == "main":
+        await query.edit_message_text(
+            "👇 Please choose one of the options below:",
+            reply_markup=build_keyboard(),
+        )
+    elif query.data == "help":
         await query.message.reply_text(
             "/start - Start the bot\n/help - Show help"
         )

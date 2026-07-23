@@ -69,7 +69,7 @@ INDICATOR_MSG = (
     "1️⃣ *Open a Vantage Account* 🏦\n"
     "Tap the button below and register your live trading account with Vantage.\n\n"
     "2️⃣ *Message the Admin* 💬\n"
-    "Send a message to *@BBFx\\_Ai* on Telegram with your *Vantage account number* "
+    "Send a message to [@BBFx_Ai](https://t.me/BBFx_Ai) on Telegram with your *Vantage account number* "
     "and *TradingView username*.\n\n"
     "3️⃣ *Get Your Indicator* 🎉\n"
     "Our team verifies your account and gives your TradingView ID access to the "

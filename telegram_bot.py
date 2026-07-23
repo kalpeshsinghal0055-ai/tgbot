@@ -58,6 +58,25 @@ BROKERS = [
     {"text": "💹 Vantage Markets", "url": "https://www.vantagemarkets.com/open-live-account/?affid=NzI2NjQ1Nw==&invitecode=bbfxai"},
     {"text": "💹 XS.com", "url": "https://my.xs.com/links/go/5382"},
 ]
+
+# "Get Indicator Access" tab settings
+INDICATOR_VANTAGE_LINK = os.environ.get("INDICATOR_VANTAGE_LINK", "https://vigco.co/la-com-inv/bbfxai")
+INDICATOR_ADMIN_EMAIL = os.environ.get("INDICATOR_ADMIN_EMAIL", "kalpeshsinghal0055@gmail.com")
+
+INDICATOR_MSG = (
+    "📊 *Get FREE Indicator Access!*\n\n"
+    "Unlock our premium *BBFx AI Indicator* for MT4 & MT5 — completely free.\n\n"
+    "✅ *How to Get Access — 3 Simple Steps:*\n\n"
+    "1️⃣ *Open a Vantage Account* 🏦\n"
+    "Tap the button below and register your live trading account with Vantage.\n\n"
+    "2️⃣ *Email the Admin* 📧\n"
+    f"Send an email to: `{INDICATOR_ADMIN_EMAIL}`\n"
+    "Include your *Vantage account number* and *registered name*.\n\n"
+    "3️⃣ *Get Your Indicator* 🎉\n"
+    "Our team verifies your account and sends you the indicator with full "
+    "installation guide within 24 hours ✅\n\n"
+    "⚠️ *Important:* You must open your account using our link below to qualify."
+)
 # ================================================
 
 
@@ -112,7 +131,18 @@ def build_keyboard():
     buttons = load_buttons()
     keyboard = [[InlineKeyboardButton(b["text"], url=b["url"])] for b in buttons]
     keyboard.append([InlineKeyboardButton("🏆 Best Broker", callback_data="brokers")])
+    keyboard.append([InlineKeyboardButton("📊 Get Indicator Access", callback_data="indicator")])
     keyboard.append([InlineKeyboardButton("ℹ️ Help", callback_data="help")])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def build_indicator_keyboard():
+    """Sub-menu for the Get Indicator Access tab."""
+    keyboard = [
+        [InlineKeyboardButton("✅ Open Vantage Account →", url=INDICATOR_VANTAGE_LINK)],
+        [InlineKeyboardButton("👤 Contact Admin", url="https://t.me/BBFx_Ai")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="main")],
+    ]
     return InlineKeyboardMarkup(keyboard)
 
 
@@ -170,6 +200,12 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🏆 *Best Brokersb — choose one to open a live account 👇",
             parse_mode="Markdown",
             reply_markup=build_broker_keyboard(),
+        )
+    elif query.data == "indicator":
+        await query.edit_message_text(
+            INDICATOR_MSG,
+            parse_mode="Markdown",
+            reply_markup=build_indicator_keyboard(),
         )
     elif query.data == "main":
         await query.edit_message_text(
